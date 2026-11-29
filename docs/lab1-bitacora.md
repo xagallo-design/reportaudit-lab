@@ -183,3 +183,126 @@ La PR de código no cerró las alertas de Dependabot porque estas dependen de ve
 16. Un cero en Maintained no significa necesariamente que el código sea inseguro. ReportAudit es un repositorio académico reciente y tiene poco historial de mantenimiento. Hay que entender qué mide cada indicador antes de sacar conclusiones.
 
 17. En mi repositorio ya tengo los SBOM, los informes de análisis antes y después, el VEX, las PR de corrección y las pruebas del pipeline. Estas evidencias permiten demostrar parte del trabajo de seguridad. Un expediente completo de conformidad requiere además documentación técnica, evaluación de riesgos y declaración UE de conformidad. La comparación concreta con B5 depende de lo que se recogió en esa respuesta.
+## O. Detección de secretos con Gitleaks
+
+Instalé Gitleaks 8.30.1 verificando previamente su huella SHA-256.
+
+| Análisis | Resultado |
+|---|---|
+| Directorio app | 0 hallazgos |
+| Historial Git con reglas predeterminadas | 1 hallazgo |
+| Historial con regla personalizada | 2 hallazgos |
+| Historial después del baseline | 0 hallazgos no excluidos |
+
+La regla personalizada detectó las credenciales históricas NOTIFICATION_API_KEY y SMTP_PASSWORD. Guardé los resultados redactados en docs/evidencias/gitleaks-historial.json.
+
+La PR #23 incorporó la regla y el baseline. El baseline evita repetir alertas históricas, pero no sustituye la revocación de credenciales reales.
+
+## P. Puertas de seguridad SCA y secretos
+
+La PR #24 incorporó pip-audit y Gitleaks al pipeline.
+
+En la PR de prueba #25 intenté utilizar Werkzeug 3.0.1, pero resultó incompatible con Flask 3.1.3. Repetí la prueba con Werkzeug 3.1.0 y pip-audit detectó siete entradas correspondientes a cuatro identificadores PYSEC distintos.
+
+El check SCA falló con código de salida 1 y los demás checks pasaron. Cerré la PR sin fusionarla.
+
+La PR #26 eliminó el parámetro disable-pip, que no estaba reconocido por la acción utilizada.
+
+Werkzeug permanece en la versión 3.1.9. La ejecución 46231385876 terminó correctamente con los cuatro jobs en verde.
+
+Configuré main con una aprobación obligatoria y cuatro checks requeridos:
+
+- SAST - SonarQube Cloud.
+- SAST - CodeQL.
+- SCA - pip-audit.
+- Secretos - Gitleaks.
+
+También comprobé que Secret scanning y Push protection estaban activos.
+
+## Q. Política de seguridad y divulgación coordinada
+
+La PR #27 publicó SECURITY.md, con soporte declarado para la versión 1.x hasta el 31 de octubre de 2031.
+
+Activé Private vulnerability reporting y recibí un informe privado del compañero Xavo06.
+
+| Campo | Resultado |
+|---|---|
+| Identificador | GHSA-3jmh-qxv7-332c |
+| Vulnerabilidad | SQL injection en /reportes |
+| CWE | CWE-89 |
+| CVSS 3.1 | 7.5 (High) |
+| Versiones afectadas | Anteriores a 1.0.0 |
+| Versión corregida | 1.0.0 |
+| Estado | Draft |
+| CVE | No asignado |
+
+El aviso permanece privado porque forma parte de un simulacro educativo.
+
+## R. Release firmada y verificación
+
+La PR #28 incorporó el workflow publicar-version.yml. La etiqueta v1.0.0 activó la ejecución 46232736034, que publicó cinco archivos:
+
+- reportaudit-1.0.0.tar.gz
+- reportaudit-sbom.cdx.json
+- SHA256SUMS
+- reportaudit-provenance.sigstore.json
+- reportaudit-sbom.sigstore.json
+
+Tuve que actualizar GitHub CLI de la versión 2.45.0 a la 2.106.0 porque la primera no reconocía el comando attestation.
+
+| Comprobación | Resultado |
+|---|---|
+| SHA-256 del paquete | OK |
+| SHA-256 del SBOM | OK |
+| Procedencia SLSA | Verification succeeded, exit 0 |
+| SBOM atestado | Verification succeeded, exit 0 |
+| Archivo alterado | HTTP 404, exit 1 |
+
+La huella del archivo original era:
+
+b6c9517548dca57d0c4233ab50367709acb28ad8415f10632b91949bdf81ae36
+
+La huella del archivo alterado era:
+
+8f1ab3f7ae35c39a69409eac7130f3864ed88b461ab9dcca73c5ddf9116cb5a9
+
+El archivo manipulado no tenía una atestación asociada a su nueva huella, por lo que no superó la verificación.
+
+## S. Madurez de la cadena de suministro (OpenSSF Scorecard)
+
+La PR #29 incorporó Scorecard. La primera ejecución, 46233100793, terminó correctamente y obtuvo una puntuación global de 7/10.
+
+| Check | Puntuación | Explicación |
+|---|---:|---|
+| Dependency-Update-Tool | 10 | Dependabot detectado |
+| Binary-Artifacts | 10 | No se detectaron binarios en el repositorio |
+| Dangerous-Workflow | 10 | No se detectaron patrones peligrosos |
+| Token-Permissions | 10 | Permisos mínimos |
+| Security-Policy | 10 | SECURITY.md detectado |
+| Vulnerabilities | 10 | Sin vulnerabilidades detectadas por Scorecard |
+| Code-Review | 9 | 12 de 13 cambios aprobados |
+| SAST | 9 | 25 de 27 commits analizados |
+| CI-Tests | 9 | 12 de 13 PR comprobados |
+| Signed-Releases | 8 | Firma detectada, con advertencia de procedencia |
+| Maintained | 0 | Repositorio creado hace menos de 90 días |
+| Pinned-Dependencies | 0 | Dependencias no fijadas por hash |
+| CII-Best-Practices | 0 | Sin insignia OpenSSF |
+| License | 0 | Sin archivo de licencia detectado |
+| Fuzzing | 0 | Sin integración de fuzzing |
+| Contributors | 0 | Sin contribuciones de distintas organizaciones |
+| Packaging | -1 | Workflow de publicación de paquetes no detectado |
+| Branch-Protection | -1 | Limitaciones del token de Scorecard |
+
+La falta de puntuación de Branch-Protection no significa que main esté desprotegida. Comprobé directamente mediante la API los cuatro checks obligatorios y la aprobación requerida.
+
+Aunque Signed-Releases muestra una advertencia, las verificaciones directas de las atestaciones SLSA y SBOM fueron satisfactorias.
+
+## T. Expediente de evidencias CRA
+
+Ver docs/cra/expediente-evidencias.md.
+
+Durante este laboratorio he generado evidencias reales de auditoría, corrección de vulnerabilidades, inventario de componentes, revisión de cambios, detección de secretos, divulgación coordinada y distribución verificable de software.
+
+Todavía faltan la evaluación formal de riesgos, la documentación técnica completa, la declaración UE de conformidad y el marcado CE.
+
+La comparación concreta con mi respuesta B5 de la Práctica 2 debe completarse consultando aquella respuesta.
