@@ -16,3 +16,8 @@ tools/
 
 # --- Secretos locales: NUNCA se versionan ---
 .env
+
+# Informes locales de cobertura
+coverage.xml
+.coverage
+.pytest_cache/
